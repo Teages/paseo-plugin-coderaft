@@ -1,0 +1,10 @@
+{
+  "screen": {
+    "title": "问候",
+    "ask": "向守护进程请求一句问候。",
+    "create": "创建问候",
+    "createA11y": "创建问候",
+    "openSite": "打开 paseo.sh",
+    "openSiteA11y": "打开 Paseo 网站"
+  }
+}

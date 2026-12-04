@@ -1,0 +1,10 @@
+{
+  "screen": {
+    "title": "Greeting",
+    "ask": "Ask the daemon for a greeting.",
+    "create": "Create greeting",
+    "createA11y": "Create greeting",
+    "openSite": "Open paseo.sh",
+    "openSiteA11y": "Open the Paseo website"
+  }
+}

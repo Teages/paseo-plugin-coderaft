@@ -1,0 +1,15 @@
+{
+  "id": "paseo-plugin-coderaft",
+  "requirements": {
+    "paseo": ">=0.18.1"
+  },
+  "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
+  "name": "Coderaft",
+  "description": "Scaffold for new Paseo plugins: RPC, screen, and sidebar item examples.",
+  "translations": {
+    "zh-CN": {
+      "name": "模板",
+      "description": "新 Paseo 插件脚手架：RPC、屏幕与侧边栏示例。"
+    }
+  }
+}
