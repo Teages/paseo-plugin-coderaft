@@ -1,0 +1,137 @@
+name: release
+
+on:
+  push:
+    # release/v* picks up hand edits to an open release PR
+    branches: [main, 'release/v*']
+  pull_request:
+    types: [closed]
+    branches: [main]
+  # merged release PRs, publish reruns, and prereleases all arrive here
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: 'Cut a prerelease instead of a normal release, e.g. `beta`, `rc`, or `0`'
+        required: false
+        default: ''
+      npm-tag:
+        description: npm dist-tag to publish to. Set by uppt/release for maintenance lines; leave blank otherwise
+        required: false
+        default: ''
+
+permissions: {}
+
+jobs:
+  # open or update a draft release PR from conventional commits
+  pr:
+    if: |
+      !github.event.repository.fork
+      && (
+        (
+          github.event_name == 'push'
+          && (
+            github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+            || startsWith(github.ref, 'refs/heads/release/v')
+          )
+        ) || (
+          github.event_name == 'workflow_dispatch'
+          && !startsWith(github.ref, 'refs/tags/')
+        )
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: danielroe/uppt/pr@2c9a289359311b9661cc99886a71121209b89d17 # v0.6.14
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          prerelease: ${{ inputs.prerelease }}
+
+  # release PR merged: tag it, cut a GitHub release, dispatch the publish run
+  release:
+    if: |
+      github.event_name == 'pull_request'
+      && github.event.pull_request.merged == true
+      && startsWith(github.event.pull_request.head.ref, 'release/v')
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: danielroe/uppt/release@2c9a289359311b9661cc99886a71121209b89d17 # v0.6.14
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  # the chained dispatch lands here on the vX.Y.Z tag; build the tarball(s)
+  pack:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pack-${{ github.ref }}
+      cancel-in-progress: false
+    permissions: {}
+    outputs:
+      files: ${{ steps.pack.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # jup installs the Node.js version and the package manager pinned in
+      # devEngines, so npm comes from `devEngines.packageManager` (`^11.0.0`)
+      # instead of the copy bundled with Node. `install: false` keeps the npm
+      # steps below explicit.
+      - uses: unjs/setup-jup@85aa1e9e4cd2995fba3bee414cde74bf88637a2c # v1.0.0
+        with:
+          node-version: '24'
+          install: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # npm publishes npm-shrinkwrap.json, not package-lock.json, so the runtime
+      # dependency tree is locked into the tarball before uppt/pack runs.
+      - name: Generate runtime lock
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm shrinkwrap
+
+      # checkout and install stay false: the steps above already checked out the
+      # tag and installed dependencies, and actions/checkout with its default
+      # clean would delete the untracked npm-shrinkwrap.json and node_modules.
+      - id: pack
+        uses: danielroe/uppt/pack@2c9a289359311b9661cc99886a71121209b89d17 # v0.6.14
+        with:
+          checkout: false
+          install: false
+
+  # stage the prebuilt tarball(s) to npm via OIDC
+  publish:
+    if: |
+      github.event_name == 'workflow_dispatch'
+      && startsWith(github.ref, 'refs/tags/v')
+      && needs.pack.outputs.files != '[]'
+    needs: pack
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    environment: npm
+    steps:
+      # uppt/publish installs npm@latest itself and has no npm-version input, so
+      # this step cannot be pinned to npm 11. It never runs `npm shrinkwrap`: the
+      # runtime lock is generated with npm 11 in the pack job and ships inside the
+      # tarball, so the published tree is still locked.
+      - uses: danielroe/uppt/publish@2c9a289359311b9661cc99886a71121209b89d17 # v0.6.14
+        with:
+          files: ${{ needs.pack.outputs.files }}
+          npm-tag: ${{ inputs.npm-tag }}
+          npm-access: public

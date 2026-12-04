@@ -1,0 +1,96 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # jup installs the Node.js version and the package manager pinned in
+      # devEngines, so npm comes from `devEngines.packageManager` (`^11.0.0`)
+      # instead of the copy bundled with Node. `install: false` keeps `npm ci`
+      # below explicit.
+      - uses: unjs/setup-jup@85aa1e9e4cd2995fba3bee414cde74bf88637a2c # v1.0.0
+        with:
+          node-version: '24'
+          install: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      # npm publishes npm-shrinkwrap.json, not package-lock.json, so the runtime
+      # dependency tree is locked here and only here.
+      - name: Generate runtime lock
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm shrinkwrap
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarball"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/tarball"
+
+      - name: Check tarball contents
+        run: |
+          set -euo pipefail
+          tarball=$(ls "$RUNNER_TEMP"/tarball/*.tgz)
+          expected="$RUNNER_TEMP/expected.txt"
+          actual="$RUNNER_TEMP/actual.txt"
+          # every local module, both runtime entries, the manifest, the generated
+          # runtime lock, every overview, and every asset the manifest declares
+          {
+            find client server shared -type f
+            echo index.client.tsx
+            echo index.server.ts
+            echo paseo-plugin.json
+            echo npm-shrinkwrap.json
+            find . -maxdepth 1 -name 'OVERVIEW*.md' -exec basename {} \;
+            node -e '
+              const { icon, media = [] } = require("./paseo-plugin.json")
+              for (const asset of [icon, ...media]) if (asset) console.log(asset)
+            '
+          } | LC_ALL=C sort -u > "$expected"
+          tar -tzf "$tarball" | sed 's#^package/##' | grep -v '^$' | LC_ALL=C sort -u > "$actual"
+          echo "expected $(wc -l < "$expected") members, $tarball has $(wc -l < "$actual")"
+          missing=$(LC_ALL=C comm -23 "$expected" "$actual")
+          if [ -n "$missing" ]; then
+            while IFS= read -r member; do
+              echo "::error::$member is missing from $tarball"
+            done <<< "$missing"
+            exit 1
+          fi
+
+      # Paseo runs the manifest's build command from the staged plugin directory
+      # exactly as declared: executable plus arguments, without a shell.
+      - name: Run manifest build command
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/staged"
+          tar -xzf "$RUNNER_TEMP"/tarball/*.tgz -C "$RUNNER_TEMP/staged"
+          cd "$RUNNER_TEMP/staged/package"
+          node -e '
+            const { execFileSync } = require("node:child_process")
+            const manifest = require("./paseo-plugin.json")
+            for (const argv of manifest.build ?? []) {
+              console.log("$", ...argv)
+              execFileSync(argv[0], argv.slice(1), { stdio: "inherit" })
+            }
+          '

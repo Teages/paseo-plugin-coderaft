@@ -5,7 +5,7 @@ Build-in code editor for paseo with [coderaft](https://github.com/pithings/coder
 ## Installation
 
 ```bash
-paseo plugin add git:Teages/paseo-plugin-coderaft
+paseo plugin add npm:@teages/paseo-plugin-coderaft
 ```
 
 ## License
