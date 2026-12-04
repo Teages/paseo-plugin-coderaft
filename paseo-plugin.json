@@ -3,7 +3,6 @@
   "requirements": {
     "paseo": ">=0.18.1"
   },
-  "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
   "name": "Coderaft",
   "description": "Build-in code editor for paseo with coderaft",
   "icon": "assets/icon.png",

@@ -77,20 +77,3 @@ jobs:
             done <<< "$missing"
             exit 1
           fi
-
-      # Paseo runs the manifest's build command from the staged plugin directory
-      # exactly as declared: executable plus arguments, without a shell.
-      - name: Run manifest build command
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/staged"
-          tar -xzf "$RUNNER_TEMP"/tarball/*.tgz -C "$RUNNER_TEMP/staged"
-          cd "$RUNNER_TEMP/staged/package"
-          node -e '
-            const { execFileSync } = require("node:child_process")
-            const manifest = require("./paseo-plugin.json")
-            for (const argv of manifest.build ?? []) {
-              console.log("$", ...argv)
-              execFileSync(argv[0], argv.slice(1), { stdio: "inherit" })
-            }
-          '
