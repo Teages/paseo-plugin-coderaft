@@ -1,0 +1,13 @@
+# Paseo Plugin Coderaft
+
+Build-in code editor for paseo with [coderaft](https://github.com/pithings/coderaft)
+
+## Installation
+
+```bash
+paseo plugin add git:Teages/paseo-plugin-coderaft
+```
+
+## License
+
+MIT, also check [coderaft third-party licenses](https://github.com/pithings/coderaft/blob/main/lib/LICENSE.md)
