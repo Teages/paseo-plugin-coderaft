@@ -1,10 +1,54 @@
 {
-  "screen": {
-    "title": "问候",
-    "ask": "向守护进程请求一句问候。",
-    "create": "创建问候",
-    "createA11y": "创建问候",
-    "openSite": "打开 paseo.sh",
-    "openSiteA11y": "打开 Paseo 网站"
+  "commandCenter": {
+    "openInCoderaft": "在 coderaft 中打开",
+    "openWorkspaceInCoderaft": "在 coderaft 中打开工作区",
+    "manageServer": "coderaft：管理服务器"
+  },
+  "header": {
+    "label": "coderaft"
+  },
+  "launcher": {
+    "open": "在 coderaft 中打开",
+    "openAgain": "再次打开",
+    "starting": "正在启动 coderaft 服务…",
+    "opened": "已在浏览器标签页中打开",
+    "ready": "coderaft 已就绪",
+    "retry": "重试",
+    "remoteHint": "远程主机经 Paseo 浏览器代理直接打开；若标签页提示该连接方式不支持，请在 Paseo 中改用 directTcp/SSH/relay 连接该 host。",
+    "keepHostRouting": "若页面无法加载，请把该浏览器标签页的路由切回主机。",
+    "noRoute": "coderaft 运行在守护进程所在机器上，无法从此设备打开。请使用 Paseo 桌面端。",
+    "folderUnavailable": "工作区目录不可用",
+    "workspaceGone": "工作区已不可用，可能已被归档。",
+    "closable": "此标签页可随时关闭；下次点 header 会重新打开。"
+  },
+  "settings": {
+    "title": "设置",
+    "server": "服务器",
+    "status": "状态",
+    "running": "运行中",
+    "stopped": "已停止",
+    "port": "端口",
+    "dataDirectories": "数据目录",
+    "isolated": "已隔离",
+    "userDefault": "用户默认",
+    "error": "错误",
+    "preferredPort": "首选端口",
+    "portHint": "冲突时依次向后尝试九个端口。下次启动生效，重启服务器可立即生效。",
+    "portInvalid": "请输入 1 到 65535 之间的端口",
+    "saveFailed": "保存失败",
+    "startServer": "启动服务器",
+    "start": "启动",
+    "starting": "正在启动…",
+    "restartServer": "重启服务器",
+    "restarting": "正在重启…",
+    "restart": "重启",
+    "state": {
+      "starting": "正在启动…",
+      "backoff": "崩溃后重试中（{{time}}）"
+    },
+    "isolate": "隔离数据目录",
+    "isolateHint": "把 coderaft 的服务器数据、设置与扩展放在 $PASEO_HOME/coderaft 下，而不是 coderaft 的用户级默认目录，因此不再与同一用户手动运行的 coderaft 混用。下次启动生效（重启服务器可立即生效）；首次隔离启动时还没有已安装的扩展与设置。",
+    "disableExperiments": "禁用 VS Code 实验特性",
+    "disableExperimentsHint": "向服务端传入 --disable-experiments。遥测与更新检查始终关闭。下次启动生效，重启服务器可立即生效。"
   }
 }

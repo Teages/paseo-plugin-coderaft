@@ -1,10 +1,54 @@
 {
-  "screen": {
-    "title": "Greeting",
-    "ask": "Ask the daemon for a greeting.",
-    "create": "Create greeting",
-    "createA11y": "Create greeting",
-    "openSite": "Open paseo.sh",
-    "openSiteA11y": "Open the Paseo website"
+  "commandCenter": {
+    "openInCoderaft": "Open in coderaft",
+    "openWorkspaceInCoderaft": "Open workspace in coderaft",
+    "manageServer": "coderaft: manage server"
+  },
+  "header": {
+    "label": "coderaft"
+  },
+  "launcher": {
+    "open": "Open in coderaft",
+    "openAgain": "Open again",
+    "starting": "Starting the coderaft server…",
+    "opened": "Opened in a browser tab",
+    "ready": "coderaft is ready",
+    "retry": "Retry",
+    "remoteHint": "Remote hosts open directly through Paseo's browser proxy. If the tab says this connection type is unsupported, connect to the host via direct TCP, SSH or relay in Paseo.",
+    "keepHostRouting": "If the page fails to load, switch this browser tab's routing back to the host.",
+    "noRoute": "coderaft runs on the daemon machine and cannot be opened from this device. Use the Paseo desktop app.",
+    "folderUnavailable": "Workspace directory is not available",
+    "workspaceGone": "This workspace is no longer available.",
+    "closable": "You can close this tab any time; the header button opens it again."
+  },
+  "settings": {
+    "title": "Settings",
+    "server": "Server",
+    "status": "Status",
+    "running": "Running",
+    "stopped": "Stopped",
+    "port": "Port",
+    "dataDirectories": "Data directories",
+    "isolated": "Isolated",
+    "userDefault": "User default",
+    "error": "Error",
+    "preferredPort": "Preferred port",
+    "portHint": "Conflicts fall through to the next nine ports. Applies on the next start; restart applies immediately.",
+    "portInvalid": "Enter a port between 1 and 65535",
+    "saveFailed": "Save failed",
+    "startServer": "Start server",
+    "start": "Start",
+    "starting": "Starting…",
+    "restartServer": "Restart server",
+    "restarting": "Restarting…",
+    "restart": "Restart",
+    "state": {
+      "starting": "Starting…",
+      "backoff": "Restarting after a crash ({{time}})"
+    },
+    "isolate": "Isolate data directories",
+    "isolateHint": "Keeps coderaft server data, settings and extensions under $PASEO_HOME/coderaft instead of coderaft's user-level defaults, so a manual coderaft of the same user cannot mix in. Applies on the next start (restart applies immediately); an isolated first start has no extensions or settings yet.",
+    "disableExperiments": "Disable VS Code experiments",
+    "disableExperimentsHint": "Passes --disable-experiments to the server. Telemetry and update checks are always off. Applies on the next start; restart applies immediately."
   }
 }

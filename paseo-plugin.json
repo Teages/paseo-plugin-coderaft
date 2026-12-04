@@ -1,15 +1,15 @@
 {
-  "id": "paseo-plugin-coderaft",
+  "id": "coderaft",
   "requirements": {
     "paseo": ">=0.18.1"
   },
   "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
   "name": "Coderaft",
-  "description": "Scaffold for new Paseo plugins: RPC, screen, and sidebar item examples.",
+  "description": "Build-in code editor for paseo with coderaft",
   "translations": {
     "zh-CN": {
-      "name": "模板",
-      "description": "新 Paseo 插件脚手架：RPC、屏幕与侧边栏示例。"
+      "name": "Coderaft",
+      "description": "Paseo 内置代码编辑器，基于 Coderaft"
     }
   }
 }

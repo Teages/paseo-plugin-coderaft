@@ -33,6 +33,10 @@
     "lint": "eslint",
     "fmt": "eslint --fix"
   },
+  "dependencies": {
+    "coderaft": "^0.0.43",
+    "get-port-please": "^3.2.0"
+  },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
     "@eslint-react/eslint-plugin": "^5.18.6",
