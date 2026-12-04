@@ -6,6 +6,8 @@
   "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
   "name": "Coderaft",
   "description": "Build-in code editor for paseo with coderaft",
+  "icon": "assets/icon.png",
+  "media": ["assets/screenshot.png"],
   "translations": {
     "zh-CN": {
       "name": "Coderaft",

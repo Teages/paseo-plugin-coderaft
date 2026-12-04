@@ -7,6 +7,11 @@
     "url": "git+https://github.com/Teages/paseo-plugin-coderaft.git"
   },
   "files": [
+    "OVERVIEW.*.md",
+    "OVERVIEW.md",
+    "assets/icon.png",
+    "assets/icon.svg",
+    "assets/screenshot.png",
     "client/",
     "index.client.ts",
     "index.client.tsx",
@@ -19,13 +24,13 @@
   "devEngines": {
     "packageManager": {
       "name": "npm",
-      "version": "12.2.3",
-      "onFail": "download"
+      "version": ">=11",
+      "onFail": "warn"
     },
     "runtime": {
       "name": "node",
-      "version": "^26",
-      "onFail": "download"
+      "version": ">=20",
+      "onFail": "warn"
     }
   },
   "scripts": {

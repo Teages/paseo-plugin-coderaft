@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Deep ocean-slate tile background -->
+    <linearGradient id="tileBg" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#132136" />
+      <stop offset="55%" stop-color="#0C1524" />
+      <stop offset="100%" stop-color="#080E18" />
+    </linearGradient>
+
+    <!-- Soft ambient cyan glow behind the emblem -->
+    <radialGradient id="ambientGlow" cx="50%" cy="34%" r="56%" fx="50%" fy="30%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24" />
+      <stop offset="55%" stop-color="#0EA5E9" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Subtle top-lit specular rim -->
+    <linearGradient id="rimStroke" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.24" />
+      <stop offset="32%" stop-color="#38BDF8" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.05" />
+    </linearGradient>
+
+    <!-- Crisp top-lit luminous code brackets -->
+    <linearGradient id="bracketGrad" x1="256" y1="112" x2="256" y2="274" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#CBE8FD" />
+    </linearGradient>
+
+    <!-- Vibrant cyan slash accent -->
+    <linearGradient id="slashGrad" x1="276" y1="108" x2="236" y2="276" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="50%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+
+    <!-- Top-lit raft upper deck -->
+    <linearGradient id="deckGrad" x1="256" y1="306" x2="256" y2="348" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="45%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+
+    <!-- Raft buoyant pontoon logs -->
+    <linearGradient id="logGrad" x1="256" y1="362" x2="256" y2="394" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#0369A1" />
+    </linearGradient>
+
+    <!-- Calm symmetric waterline shimmer -->
+    <linearGradient id="waterGrad" x1="98" y1="422" x2="414" y2="422" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0" />
+      <stop offset="26%" stop-color="#38BDF8" stop-opacity="0.62" />
+      <stop offset="50%" stop-color="#7DD3FC" stop-opacity="0.92" />
+      <stop offset="74%" stop-color="#38BDF8" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Soft emblem drop shadow -->
+    <filter id="emblemShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#020617" flood-opacity="0.55" />
+    </filter>
+  </defs>
+
+  <!-- Rounded tile base -->
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#tileBg)" />
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#ambientGlow)" />
+  <rect x="3" y="3" width="506" height="506" rx="113" stroke="url(#rimStroke)" stroke-width="5" />
+
+  <!-- Main Code + Raft emblem -->
+  <g filter="url(#emblemShadow)">
+    <!-- Left code chevron '<' -->
+    <path
+      d="M 188 124 L 114 192 L 188 260"
+      stroke="url(#bracketGrad)"
+      stroke-width="34"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+
+    <!-- Center code slash '/' -->
+    <path
+      d="M 277 112 L 235 270"
+      stroke="url(#slashGrad)"
+      stroke-width="30"
+      stroke-linecap="round"
+    />
+
+    <!-- Right code chevron '>' -->
+    <path
+      d="M 324 124 L 398 192 L 324 260"
+      stroke="url(#bracketGrad)"
+      stroke-width="34"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+
+    <!-- Raft deck plank (tapered floating hull deck) -->
+    <path
+      d="M 102 318 C 102 311 108 306 115 306 L 397 306 C 404 306 410 311 410 318 L 402 336 C 399 342 393 346 386 346 L 126 346 C 119 346 113 342 110 336 Z"
+      fill="url(#deckGrad)"
+    />
+
+    <!-- Three raft pontoons / logs supporting the deck -->
+    <rect x="128" y="362" width="76" height="30" rx="15" fill="url(#logGrad)" />
+    <rect x="218" y="362" width="76" height="30" rx="15" fill="url(#logGrad)" />
+    <rect x="308" y="362" width="76" height="30" rx="15" fill="url(#logGrad)" />
+  </g>
+
+  <!-- Subtle symmetric buoyant waterline cradle -->
+  <path
+    d="M 104 418 C 166 436, 346 436, 408 418"
+    stroke="url(#waterGrad)"
+    stroke-width="13"
+    stroke-linecap="round"
+  />
+</svg>
