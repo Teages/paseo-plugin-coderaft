@@ -41,7 +41,7 @@
   "dependencies": {
     "@getpaseo/plugin": "0.18.2",
     "@tanstack/react-query": "^5.108.4",
-    "coderaft": "^0.0.43",
+    "coderaft": "^0.0.45",
     "get-port-please": "^3.2.0"
   },
   "devDependencies": {
