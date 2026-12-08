@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "coderaft": "0.0.45",
-    "get-port-please": "^3.2.0"
+    "get-port-please": "3.2.0"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",

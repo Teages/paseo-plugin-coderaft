@@ -43,10 +43,58 @@ jobs:
           npm install --package-lock-only --ignore-scripts
           npm shrinkwrap
 
+      # Paseo runs the manifest `build` command only when it installs the plugin
+      # from Git; npm installs skip it and install dependencies themselves, so a
+      # `build` that installs dependencies must not reach the published tarball.
+      # Assert the Git path still carries it, then delete it from the tree that
+      # gets packed. An empty array is rejected by the manifest schema, so the
+      # key is removed rather than emptied.
+      - name: Assert Git build command
+        run: |
+          node -e '
+            const { build } = require("./paseo-plugin.json")
+            const expected = [["npm", "ci", "--omit=dev", "--ignore-scripts"]]
+            if (JSON.stringify(build) !== JSON.stringify(expected)) {
+              console.error(`::error::paseo-plugin.json build must be ${JSON.stringify(expected)}, got ${JSON.stringify(build) ?? "no build key"}`)
+              process.exit(1)
+            }
+          '
+
+      - name: Strip Git build command
+        run: |
+          node -e '
+            const { readFileSync, writeFileSync } = require("node:fs")
+            const manifest = JSON.parse(readFileSync("./paseo-plugin.json", "utf8"))
+            delete manifest.build
+            writeFileSync("./paseo-plugin.json", `${JSON.stringify(manifest, null, 2)}\n`)
+          '
+
       - name: Pack
         run: |
           mkdir -p "$RUNNER_TEMP/tarball"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/tarball"
+
+      - name: Check tarball manifest
+        run: |
+          set -euo pipefail
+          tarball=$(ls "$RUNNER_TEMP"/tarball/*.tgz)
+          unpacked="$RUNNER_TEMP/unpacked"
+          mkdir -p "$unpacked"
+          tar -xzf "$tarball" -C "$unpacked"
+          node -e '
+            const { existsSync, readFileSync } = require("node:fs")
+            const [root, name] = process.argv.slice(1)
+            const manifest = JSON.parse(readFileSync(`${root}/package/paseo-plugin.json`, "utf8"))
+            if ("build" in manifest) {
+              console.error(`::error::package/paseo-plugin.json still declares a build command: ${JSON.stringify(manifest.build)}`)
+              process.exit(1)
+            }
+            if (!existsSync(`${root}/package/npm-shrinkwrap.json`)) {
+              console.error("::error::package/npm-shrinkwrap.json is missing from the tarball")
+              process.exit(1)
+            }
+            console.log(`${name}: no build command, npm-shrinkwrap.json present`)
+          ' "$unpacked" "$(basename "$tarball")"
 
       - name: Check tarball contents
         run: |
