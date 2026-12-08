@@ -8,6 +8,7 @@ The plugin manages one shared `coderaft` server process per Paseo host, started 
 - Entry points send only the workspace ID; the daemon resolves the workspace directory from Paseo's workspace snapshot and returns an authenticated URL for that folder.
 - On the Paseo desktop app, the launcher panel opens that URL in an in-app browser tab. For remote hosts, Paseo forwards loopback traffic through its workspace browser proxy. On Paseo 0.19 and later, the launcher tab closes itself after the browser tab opens.
 - If the worker exits unexpectedly, the plugin restarts it with exponential backoff (2 to 30 seconds) and reuses the port and connection token so open editor tabs can reconnect.
+- Every open checks the running server with an authenticated request to its workbench page, and answers it with a restarted worker when the page is a 404. That covers a worker the system's temp cleaner outlived: it keeps its port and memory after its extracted files are deleted, so without the check a click would land on a 404 forever.
 
 ## Setup and requirements
 

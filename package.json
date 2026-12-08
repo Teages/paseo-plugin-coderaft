@@ -38,10 +38,11 @@
   "scripts": {
     "typecheck": "tsc --build --noEmit",
     "lint": "eslint",
+    "test": "node --import jiti/register --test \"tests/**/*.test.ts\"",
     "fmt": "eslint --fix"
   },
   "dependencies": {
-    "coderaft": "^0.0.45",
+    "coderaft": "0.0.45",
     "get-port-please": "^3.2.0"
   },
   "devDependencies": {

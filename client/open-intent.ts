@@ -53,11 +53,6 @@ export interface PressOpenOptions {
   readonly owner?: string | null
   /** Where that launcher sits, recorded on the intent it creates. */
   readonly launcherLocation?: LauncherLocation | null
-  /**
-   * Only the caller can tell whether a stored URL still points at a live
-   * server; without it a cached URL is never reused (see `pressOpen`).
-   */
-  readonly reuse?: (url: string) => boolean
 }
 
 interface RunOptions extends PressOpenOptions {
@@ -339,13 +334,12 @@ export function requestOpen(
 }
 
 /**
- * The launcher panel's own button. A resolved run can be opened again with the
- * URL it already holds, but only when the caller vouches for that URL: the
- * stored one embeds the loopback port and the daemon token, so a stopped
- * server, a restart on another port (settings change, daemon restart) leaves
- * it dead. `coderaft.open` is the only call that lazily starts the server and
- * builds the URL for the current port, so anything but a confirmed live URL
- * claims a new intent and goes through the RPC again.
+ * The launcher panel's own button. Every press goes through `coderaft.open`,
+ * even when this panel already holds a URL: that URL embeds the loopback port
+ * and the daemon token, and the server's extracted runtime can be pruned from
+ * under a running worker, so nothing client-side can vouch for it staying
+ * live. The daemon probes and recovers before answering, so only the URL from
+ * the RPC is ever opened.
  */
 export function pressOpen(
   target: OpenTarget,
@@ -356,14 +350,8 @@ export function pressOpen(
 ): boolean {
   const key = intentKey(target)
   const now = Date.now()
-  const run = runs.get(key)
-  if ((run?.status === 'ready' || run?.status === 'opened') && options.reuse?.(run.url) === true) {
-    // Same anti-double-click window the entries use (§1.4).
-    if (run.status === 'opened' && now - run.at < COALESCE_WINDOW_MS)
-      return false
-    handOver(key, run.url, run.folder, navigation, workspaceId, options)
-    return true
-  }
+  // Covers a resolve in flight, a pending intent, and the anti-double-click
+  // window after an open (see `isActive`).
   if (isActive(key, now))
     return false
   pendingOpens.set(key, createIntent(target, rpc, options.launcherLocation ?? null))

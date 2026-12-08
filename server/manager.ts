@@ -2,7 +2,7 @@ import type { PaseoApi } from '@getpaseo/client'
 import type { SpawnedCodeServer } from 'coderaft'
 import type { CoderaftOpenTarget, CoderaftStatusEvent } from '../shared/coderaft'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -10,8 +10,12 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { getPort } from 'get-port-please'
 import { paseoHome } from './paths'
+import { describeProbe, probeWorker } from './probe'
 import { scrub } from './redact'
+import { createSingleFlight } from './single-flight'
+import { createStartGuard, StartCancelledError } from './start-guard'
 import { loadState, saveState } from './state'
+import { coderaftPackageRoot, readCodeArchiveHash, resetUpstreamCache, upstreamCacheDir } from './upstream-cache'
 
 type CoderaftModule = typeof import('coderaft')
 
@@ -181,6 +185,11 @@ export function watchStatus(listener: (event: CoderaftStatusEvent) => void): () 
 // connection token: open browser workbenches reconnect transparently and
 // previously shared URLs keep working.
 let desiredRunning = false
+// Invalidates the start attempts that stop(), restart() and unload interrupted.
+const startGuard = createStartGuard()
+// One repair per worker: a burst of opens shares the probe and the restart it
+// decides on, so a broken tree is rebuilt once instead of once per open.
+const repairs = createSingleFlight<SpawnedCodeServer, SpawnedCodeServer>()
 let respawnTimer: NodeJS.Timeout | null = null
 let respawnDelayMs = RESPAWN_MIN_MS
 let lastPort: number | null = null
@@ -189,32 +198,37 @@ let lastToken: string | null = null
 let pluginDirPromise: Promise<string> | undefined
 let pluginDirectory: string | null = null
 let coderaftModule: Promise<CoderaftModule> | undefined
+let coderaftEntry: Promise<string> | undefined
+let upstreamCache: Promise<string | null> | undefined
 
 /** Get or lazily start the shared per-host server. */
 export function ensureStarted(paseo?: PaseoApi): Promise<SpawnedCodeServer> {
   desiredRunning = true
+  // A worker that is already up is probed before it is handed out: it keeps its
+  // port and its memory while the files it reads per request can be reclaimed
+  // from disk underneath it.
   if (instance)
-    return Promise.resolve(instance)
+    return recoverIfUnhealthy(paseo, instance)
+  // A repair owns the next worker; starting one here would leave two.
+  const repairing = repairs.pendingAny()
+  if (repairing)
+    return repairing
   if (!starting) {
     state = 'starting'
     retryAt = null
     notify()
+    const batch = startGuard.batch
     // Held locally so the settle callbacks only clear `starting` while it
     // still points at this attempt: a failure clears it early (below), so a
     // concurrent ensureStarted() can start a new attempt before this chain's
     // `finally` runs. Clearing unconditionally there would drop that new
     // attempt and allow a second worker.
-    const attempt: Promise<SpawnedCodeServer> = spawn(paseo)
-      .then((handle) => {
-        instance = handle
-        startedAt = new Date().toISOString()
-        state = 'running'
-        lastError = null
-        retryAt = null
-        notify()
-        return handle
-      })
+    const attempt: Promise<SpawnedCodeServer> = spawn(paseo, batch)
       .catch((error: unknown) => {
+        // stop() or unload ran during the start: not a failure to report, and
+        // the state they set must stand.
+        if (error instanceof StartCancelledError)
+          throw error
         // A failed start (busy port, missing package, ...) still counts as
         // "wanted running"; retry with backoff instead of staying down.
         lastError = publicMessage(error)
@@ -291,62 +305,64 @@ function resolvePluginDirectory(paseo: PaseoApi): Promise<string> {
   return pluginDirPromise
 }
 
-function loadCoderaft(paseo?: PaseoApi): Promise<CoderaftModule> {
-  coderaftModule ??= (async () => {
+/**
+ * Absolute path of coderaft's real entry point. The module import and the
+ * runtime cache share it: the cache needs the package root for the version, the
+ * archive and the extractor.
+ */
+function resolveCoderaftEntry(paseo?: PaseoApi): Promise<string> {
+  coderaftEntry ??= (async () => {
     if (!paseo)
       throw new Error('Paseo API is required to locate the coderaft package')
     const pluginDir = await resolvePluginDirectory(paseo)
-    const entry = createRequire(join(pluginDir, 'package.json')).resolve('coderaft')
+    return createRequire(join(pluginDir, 'package.json')).resolve('coderaft')
+  })()
+  return coderaftEntry
+}
+
+function loadCoderaft(paseo?: PaseoApi): Promise<CoderaftModule> {
+  coderaftModule ??= (async () => {
+    const entry = await resolveCoderaftEntry(paseo)
     return await import(pathToFileURL(entry).href) as CoderaftModule
   })()
   return coderaftModule
 }
 
-function cacheRefusal(dir: string, problem: string): Error {
-  return new Error(
-    `Refusing to run coderaft: the code cache ${dir} ${problem}. Start the daemon with a private TMPDIR (for example TMPDIR="$HOME/.paseo/tmp") so coderaft can extract its server there.`,
-  )
+/**
+ * coderaft's own cache directory, the one its `loadCode()` extracts into and
+ * runs from. Recovery drops the marker there; nothing else about the directory
+ * is read or written. `null` when the layout cannot be resolved (a coderaft
+ * upgrade changed `code.mjs`), so recovery restarts without touching it.
+ */
+function resolveUpstreamCache(paseo?: PaseoApi): Promise<string | null> {
+  if (upstreamCache)
+    return upstreamCache
+  const attempt = lookupUpstreamCache(paseo)
+  upstreamCache = attempt
+  return attempt
 }
 
-/**
- * coderaft extracts its code-server copy into `${tmpdir}/coderaft/<hash>` and
- * runs it, so a directory another user can write is code execution as the
- * daemon user. Claim the directory, and only trust one we just created or one
- * that was never writable by others: a pre-existing cache we would have to
- * tighten already holds code written before the check, and upstream trusts its
- * own extraction marker instead of re-verifying it.
- */
-function verifyWorkerCacheDir(): void {
-  const uid = process.getuid?.()
-  // The ownership check is POSIX-only; Windows has no uid to compare.
-  if (uid === undefined)
-    return
-  const dir = join(tmpdir(), 'coderaft')
-  let created = false
+async function lookupUpstreamCache(paseo?: PaseoApi): Promise<string | null> {
   try {
-    mkdirSync(dir, { mode: 0o700 })
-    created = true
+    const entry = await resolveCoderaftEntry(paseo)
+    const root = coderaftPackageRoot(entry)
+    if (!root)
+      return null
+    const hash = readCodeArchiveHash(readFileSync(join(root, 'code.mjs'), 'utf8'))
+    if (!hash)
+      return null
+    return upstreamCacheDir(tmpdir(), hash)
   }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
-      throw error
+    // Not memoized: a transient failure (the daemon API, a half-written plugin
+    // directory) should not disable the reset for the rest of the process.
+    upstreamCache = undefined
+    console.error(`[coderaft] could not locate coderaft's cache directory: ${publicMessage(error)}`)
+    return null
   }
-  const stats = lstatSync(dir)
-  if (!stats.isDirectory())
-    throw cacheRefusal(dir, 'is not a directory')
-  if (stats.uid !== uid)
-    throw cacheRefusal(dir, 'is owned by another user')
-  if (created) {
-    // mkdir's mode is masked by the umask; nothing is in it yet.
-    chmodSync(dir, 0o700)
-    return
-  }
-  if ((stats.mode & 0o022) !== 0)
-    throw cacheRefusal(dir, 'was writable by group or others when this plugin first checked it')
 }
 
-async function spawn(paseo?: PaseoApi): Promise<SpawnedCodeServer> {
-  verifyWorkerCacheDir()
+async function spawn(paseo: PaseoApi | undefined, batch: number): Promise<SpawnedCodeServer> {
   const { spawnCodeServer } = await loadCoderaft(paseo)
   // The default folder is a throwaway temp directory. Real folders are
   // located per request via the ?folder= query parameter.
@@ -397,6 +413,13 @@ async function spawn(paseo?: PaseoApi): Promise<SpawnedCodeServer> {
     await handle.close().catch(() => undefined)
     throw new Error('coderaft returned an empty connection token')
   }
+  // Final gate, with no await between it and `instance` below: a stop() or
+  // restart() that ran while the tree was published, the port was probed or the
+  // child was booting must not leave a second worker behind.
+  if (!startGuard.isCurrent(batch) || !desiredRunning) {
+    await closeWorker(handle)
+    throw new StartCancelledError()
+  }
   if (!rawWorkerOutput())
     pipeWorkerOutput(handle)
   activeIsolate = isolated
@@ -437,8 +460,21 @@ async function spawn(paseo?: PaseoApi): Promise<SpawnedCodeServer> {
     }
   })
   respawnDelayMs = RESPAWN_MIN_MS
+  // Set before anything can observe the exit: the handler above must see this
+  // worker as the live one.
+  instance = handle
+  markRunning()
   console.warn(`[coderaft] shared server ready on ${HOST}:${handle.port}`)
   return handle
+}
+
+/** Publishes a ready worker: the status stream sees `running` from here. */
+function markRunning(): void {
+  startedAt = new Date().toISOString()
+  state = 'running'
+  lastError = null
+  retryAt = null
+  notify()
 }
 
 /**
@@ -452,7 +488,7 @@ function workerSpawnOptions(input: { authorized: boolean, rawOutput: boolean }):
   env: Record<string, string>
   stdio: 'inherit' | 'pipe'
 } {
-  const env = {
+  const env: Record<string, string> = {
     CODERAFT_REQUIRE_TOKEN: input.authorized ? '1' : '0',
   }
   const stdio = input.rawOutput ? 'inherit' as const : 'pipe' as const
@@ -528,6 +564,9 @@ function forwardLines(stream: NodeJS.ReadableStream | null, write: (line: string
 
 export async function stop(): Promise<boolean> {
   desiredRunning = false
+  // Everything already in flight (a port probe, a spawning worker, a recovery)
+  // is stale from here on and must not bring the service back.
+  startGuard.invalidate()
   if (respawnTimer) {
     clearTimeout(respawnTimer)
     respawnTimer = null
@@ -554,15 +593,22 @@ export async function stop(): Promise<boolean> {
     target = await pending.catch(() => null)
   if (!target)
     return false
-  // Bound the graceful close: plugin shutdown must not hang on a worker
-  // that refuses to exit. SIGKILL after 6 s (coderaft already SIGKILLs at
-  // 5 s; this covers paths where close() itself never gets there).
+  await closeWorker(target)
+  return true
+}
+
+/**
+ * Bound the graceful close: plugin shutdown and a cache repair must not hang on
+ * a worker that refuses to exit. SIGKILL after 6 s (coderaft already SIGKILLs at
+ * 5 s; this covers paths where close() itself never gets there).
+ */
+async function closeWorker(handle: SpawnedCodeServer): Promise<void> {
   await Promise.race([
-    target.close().catch(() => undefined),
+    handle.close().catch(() => undefined),
     new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
         try {
-          target?.proc.kill('SIGKILL')
+          handle.proc.kill('SIGKILL')
         }
         catch {}
         resolve()
@@ -570,7 +616,97 @@ export async function stop(): Promise<boolean> {
       timer.unref?.()
     }),
   ])
-  return true
+}
+
+/**
+ * Probes the running worker and restarts it when it lost its code on disk. The
+ * probe is what catches the macOS temp reclaimer: the worker keeps its port and
+ * its memory, but the workbench HTML it reads per request is deleted, so `GET /`
+ * answers 404 while `/healthz` still says 200.
+ */
+function recoverIfUnhealthy(paseo: PaseoApi | undefined, handle: SpawnedCodeServer): Promise<SpawnedCodeServer> {
+  return repairs.run(handle, async () => await repair(paseo, handle))
+}
+
+async function repair(paseo: PaseoApi | undefined, handle: SpawnedCodeServer): Promise<SpawnedCodeServer> {
+  const batch = startGuard.batch
+  const probe = await probeWorker({ port: handle.port, token: handle.connectionToken })
+  if (probe.kind === 'ok')
+    return handle
+  // Only a missing tree is repaired. A rejected token, an unanswered request or
+  // a connection error is either a busy worker or a wrong token, and restarting
+  // would come up in the same state: report those instead of churning.
+  if (probe.kind !== 'notFound')
+    throw new Error(`coderaft ${describeProbe(probe)}`)
+  console.warn(`[coderaft] worker ${describeProbe(probe)}; restarting it`)
+  return await rebuild(paseo, handle, batch)
+}
+
+/**
+ * Replace a worker that lost its files: close it, forget coderaft's extraction
+ * marker so the next worker extracts again, start it, and probe once more. The
+ * port and the token are reused, so open workbenches reconnect to the origin they
+ * already loaded from; `restart()` is not involved because it drops the port to
+ * apply the settings preference.
+ */
+async function rebuild(
+  paseo: PaseoApi | undefined,
+  handle: SpawnedCodeServer,
+  batch: number,
+): Promise<SpawnedCodeServer> {
+  if (instance === handle)
+    instance = null
+  startedAt = null
+  activeIsolate = null
+  cleanupEmptyDir()
+  // 'starting', not 'stopped': the open request that got here is still in
+  // flight, and a stopped state would flicker through the watch stream.
+  state = 'starting'
+  retryAt = null
+  notify()
+  // The old worker reads its tree on every request, so it goes first.
+  await closeWorker(handle)
+  startGuard.assertCurrent(batch)
+  // Without its marker, the new worker's loadCode() extracts over the directory
+  // instead of reusing a tree that just served 404.
+  const dir = await resolveUpstreamCache(paseo)
+  if (dir) {
+    const reset = resetUpstreamCache(dir)
+    if (reset.ok) {
+      if (reset.removed)
+        console.warn(`[coderaft] dropped the extraction marker in ${dir}`)
+    }
+    else {
+      console.error(`[coderaft] could not reset the code cache in ${dir}: ${reset.reason}`)
+    }
+  }
+  else {
+    console.error(`[coderaft] could not locate coderaft's code cache; restarting without a fresh extraction`)
+  }
+  let fresh: SpawnedCodeServer
+  try {
+    fresh = await spawn(paseo, batch)
+  }
+  catch (error) {
+    if (error instanceof StartCancelledError)
+      throw error
+    lastError = publicMessage(error)
+    if (desiredRunning) {
+      state = 'backoff'
+      if (!scheduleRespawn())
+        notify()
+    }
+    else {
+      state = 'stopped'
+      retryAt = null
+      notify()
+    }
+    throw error
+  }
+  const probe = await probeWorker({ port: fresh.port, token: fresh.connectionToken })
+  if (probe.kind !== 'ok')
+    throw new Error(`coderaft ${describeProbe(probe)} after restarting it`)
+  return fresh
 }
 
 export async function restart(paseo?: PaseoApi): Promise<number> {

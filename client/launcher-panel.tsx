@@ -24,17 +24,6 @@ function formatClock(iso: string): string {
   return `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
 }
 
-/** react-native types the global `URL` without `port`; the web runtime has it. */
-function urlPort(url: string): string | null {
-  try {
-    const parsed = new URL(url) as unknown as { port?: string }
-    return parsed.port || '80'
-  }
-  catch {
-    return null
-  }
-}
-
 function statusDetail(status: CoderaftStatusEvent | null): StatusDetail | null {
   if (!status || status.state === 'running')
     return null
@@ -131,23 +120,9 @@ export function LauncherPanel(props: PluginWorkspacePanelProps) {
   // `useRpc` binds the contract; the runner takes the client-level caller.
   const rpc = useMemo<OpenRpc>(() => (_contract, input) => openRpc(input), [openRpc])
 
-  // A stored URL embeds the loopback port and the daemon token, so it is only
-  // worth reusing while the pushed snapshot says a server runs on that port.
-  // After a stop, a restart on another preferred port, or a daemon restart the
-  // cached URL is dead; the press must go through `coderaft.open` again, which
-  // lazily starts the server and builds the URL for the current port.
-  const reuse = useMemo(
-    () => (url: string) => {
-      if (status?.state !== 'running' || status.port == null)
-        return false
-      return urlPort(url) === String(status.port)
-    },
-    [status],
-  )
-
   // Without an in-app browser (web, mobile) a press lands in the store and the
   // resolved URL is reported as ready; mobile shows no button at all.
-  const pressOptions = { reuse, owner: ownTabId, launcherLocation: ownLocation }
+  const pressOptions = { owner: ownTabId, launcherLocation: ownLocation }
 
   const press = () => {
     pressOpen(target, rpc, navigation, workspaceId, pressOptions)

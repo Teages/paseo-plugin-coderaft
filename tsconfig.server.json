@@ -8,6 +8,7 @@
   "include": [
     "index.server.ts",
     "server/**/*.ts",
-    "shared/**/*.ts"
+    "shared/**/*.ts",
+    "tests/**/*.ts"
   ]
 }
