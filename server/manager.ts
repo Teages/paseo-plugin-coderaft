@@ -1,4 +1,4 @@
-import type { PaseoApi } from '@getpaseo/client'
+import type { PluginHandlerContext } from '@getpaseo/plugin/server'
 import type { SpawnedCodeServer } from 'coderaft'
 import type { CoderaftOpenTarget, CoderaftStatusEvent } from '../shared/coderaft'
 import { randomBytes } from 'node:crypto'
@@ -16,6 +16,11 @@ import { createSingleFlight } from './single-flight'
 import { createStartGuard, StartCancelledError } from './start-guard'
 import { loadState, saveState } from './state'
 import { coderaftPackageRoot, readCodeArchiveHash, resetUpstreamCache, upstreamCacheDir } from './upstream-cache'
+
+// Derived from the plugin SDK rather than imported from @getpaseo/client: the
+// client is a devDependency transitive, so a managed install (npm or Git, with
+// no devDependencies) could not resolve the erased import.
+type PaseoApi = PluginHandlerContext['paseo']
 
 type CoderaftModule = typeof import('coderaft')
 
